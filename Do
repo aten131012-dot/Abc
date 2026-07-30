@@ -1,0 +1,161 @@
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+
+-- ลบ UI เก่าออกก่อนถ้ามีอยู่แล้ว
+if game:GetService("CoreGui"):FindFirstChild("TP_GUI_SYSTEM") then
+	game:GetService("CoreGui")["TP_GUI_SYSTEM"]:Destroy()
+end
+
+-- ==========================================
+-- 1. สร้าง ScreenGui
+-- ==========================================
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "TP_GUI_SYSTEM"
+screenGui.ResetOnSpawn = false
+
+-- รันผ่าน CoreGui เพื่อป้องกัน UI โดนลบ/มองไม่เห็น ใน Executor
+local parentTarget = (gethui and gethui()) or game:GetService("CoreGui") or LocalPlayer:WaitForChild("PlayerGui")
+screenGui.Parent = parentTarget
+
+-- ปุ่ม เปิด/ปิด UI
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Name = "ToggleButton"
+toggleBtn.Size = UDim2.new(0, 100, 0, 35)
+toggleBtn.Position = UDim2.new(0.02, 0, 0.45, 0)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleBtn.Text = "เปิด TP UI"
+toggleBtn.TextSize = 14
+toggleBtn.Font = Enum.Font.SourceSansBold
+toggleBtn.Parent = screenGui
+
+local toggleCorner = Instance.new("UICorner")
+toggleCorner.CornerRadius = UDim.new(0, 8)
+toggleCorner.Parent = toggleBtn
+
+-- หน้าต่างหลัก
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = UDim2.new(0, 260, 0, 320)
+mainFrame.Position = UDim2.new(0.5, -130, 0.5, -160)
+mainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+mainFrame.Visible = false
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.Parent = screenGui
+
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 10)
+mainCorner.Parent = mainFrame
+
+-- หัวข้อ
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, 0, 0, 35)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "📍 ระบบ Teleport เลือกชื่อ"
+titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+titleLabel.TextSize = 16
+titleLabel.Font = Enum.Font.SourceSansBold
+titleLabel.Parent = mainFrame
+
+-- รายการผู้เล่น (ScrollingFrame)
+local scrollFrame = Instance.new("ScrollingFrame")
+scrollFrame.Size = UDim2.new(0.9, 0, 0.68, 0)
+scrollFrame.Position = UDim2.new(0.05, 0, 0.13, 0)
+scrollFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+scrollFrame.BorderSizePixel = 0
+scrollFrame.ScrollBarThickness = 6
+scrollFrame.Parent = mainFrame
+
+local scrollCorner = Instance.new("UICorner")
+scrollCorner.CornerRadius = UDim.new(0, 6)
+scrollCorner.Parent = scrollFrame
+
+local uiListLayout = Instance.new("UIListLayout")
+uiListLayout.Parent = scrollFrame
+uiListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+uiListLayout.Padding = UDim.new(0, 4)
+
+-- ปุ่มรีเฟรช
+local refreshBtn = Instance.new("TextButton")
+refreshBtn.Size = UDim2.new(0.9, 0, 0.12, 0)
+refreshBtn.Position = UDim2.new(0.05, 0, 0.84, 0)
+refreshBtn.BackgroundColor3 = Color3.fromRGB(0, 120, 215)
+refreshBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+refreshBtn.Text = "🔄 รีเฟรชรายชื่อ"
+refreshBtn.TextSize = 14
+refreshBtn.Font = Enum.Font.SourceSansBold
+refreshBtn.Parent = mainFrame
+
+local refreshCorner = Instance.new("UICorner")
+refreshCorner.CornerRadius = UDim.new(0, 6)
+refreshCorner.Parent = refreshBtn
+
+-- ==========================================
+-- 2. ระบบ Teleport แบบแก้ปัญหาติดบั๊ก/แก้ดึงกลับ
+-- ==========================================
+local function safeTeleport(targetPlayer)
+	if not targetPlayer then return end
+	
+	local myChar = LocalPlayer.Character
+	local targetChar = targetPlayer.Character
+	
+	if myChar and targetChar then
+		local myHRP = myChar:FindFirstChild("HumanoidRootPart")
+		local targetHRP = targetChar:FindFirstChild("HumanoidRootPart")
+		
+		if myHRP and targetHRP then
+			-- ปรับพิกัด CFrame วาร์ปไปหาเป้าหมาย (อยู่สูงขึ้นนิดหน่อยป้องกันติดพื้น)
+			local targetCFrame = targetHRP.CFrame * CFrame.new(0, 2, 3)
+			
+			-- รีเซ็ตความเร็วของตัวละคร เพื่อไม่ให้โดนระบบฟิสิกส์ดึงกลับ
+			myHRP.Velocity = Vector3.new(0, 0, 0)
+			myHRP.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+			
+			-- ย้ายตำแหน่ง
+			myHRP.CFrame = targetCFrame
+		end
+	end
+end
+
+-- ฟังก์ชั่นดึงรายชื่อคน
+local function updateList()
+	for _, child in pairs(scrollFrame:GetChildren()) do
+		if child:IsA("TextButton") then
+			child:Destroy()
+		end
+	end
+
+	for _, p in pairs(Players:GetPlayers()) do
+		if p ~= LocalPlayer then
+			local pBtn = Instance.new("TextButton")
+			pBtn.Size = UDim2.new(1, -8, 0, 30)
+			pBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 60)
+			pBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+			pBtn.Text = p.DisplayName .. " (@" .. p.Name .. ")"
+			pBtn.TextSize = 13
+			pBtn.Font = Enum.Font.SourceSans
+			pBtn.Parent = scrollFrame
+
+			local btnCorner = Instance.new("UICorner")
+			btnCorner.CornerRadius = UDim.new(0, 4)
+			btnCorner.Parent = pBtn
+
+			pBtn.MouseButton1Click:Connect(function()
+				safeTeleport(p)
+			end)
+		end
+	end
+
+	task.wait(0.05)
+	scrollFrame.CanvasSize = UDim2.new(0, 0, 0, uiListLayout.AbsoluteContentSize.Y + 10)
+end
+
+-- อีเวนต์ปุ่ม
+toggleBtn.MouseButton1Click:Connect(function()
+	mainFrame.Visible = not mainFrame.Visible
+	toggleBtn.Text = mainFrame.Visible and "ปิด TP UI" or "เปิด TP UI"
+	if mainFrame.Visible then updateList() end
+end)
+
+refreshBtn.MouseButton1Click:Connect(updateList)
